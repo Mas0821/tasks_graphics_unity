@@ -1,7 +1,6 @@
 using UnityEngine;
 
-// this is no use and didn't test yet
-
+// Attention: this is no used, and didn't finished & tested
 public class PlayerMovement : MonoBehaviour
 {
     public float speed = 5.0f;

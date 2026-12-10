@@ -15,7 +15,7 @@ public class CameraFixed : MonoBehaviour
         Vector3 targetPoint = focusTracker.CurrentFocus;
         Quaternion targetRotation = Quaternion.LookRotation(targetPoint - transform.position);
         
-        // transform.LookAt(targetPoint);
+        // transform.LookAt(targetPoint);   // with .Slerp can move more smoothly
         transform.rotation = Quaternion.Slerp(transform.rotation, targetRotation, Time.deltaTime * smoothSpeed);
     }   
 }

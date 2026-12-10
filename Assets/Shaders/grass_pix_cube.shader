@@ -77,12 +77,8 @@ Shader "Custom/grass_pix_cube"
             {
                 Varyings output;
 
-                output.positionCS = TransformObjectToHClip(
-                    input.positionOS.xyz
-                );
-
+                output.positionCS = TransformObjectToHClip(input.positionOS.xyz);
                 output.positionOS = input.positionOS.xyz;
-
                 return output;
             }
 
@@ -94,7 +90,6 @@ Shader "Custom/grass_pix_cube"
                 x ^= x >> 15;
                 x *= 0x846ca68bu;
                 x ^= x >> 16;
-
                 return x;
             }
 
@@ -102,10 +97,7 @@ Shader "Custom/grass_pix_cube"
             {
                 uint x = asuint(p.x);
                 uint y = asuint(p.y);
-
-                return HashUint(
-                    x ^ HashUint(y + 0x9e3779b9u)
-                );
+                return HashUint(x ^ HashUint(y + 0x9e3779b9u));
             }
 
             float Hash01(int2 p)
@@ -121,18 +113,9 @@ Shader "Custom/grass_pix_cube"
                 return float2(a, b);
             }
 
-
-            // --------------------------------------------------
             // Ray / box intersection
             // Cube local bounds: [-0.5, 0.5]
-            // --------------------------------------------------
-
-            bool IntersectBox(
-                float3 ro,
-                float3 rd,
-                out float tEnter,
-                out float tExit
-            )
+            bool IntersectBox(float3 ro, float3 rd, out float tEnter, out float tExit)
             {
                 float3 boxMin = float3(-0.5, -0.5, -0.5);
                 float3 boxMax = float3( 0.5,  0.5,  0.5);
@@ -145,24 +128,16 @@ Shader "Custom/grass_pix_cube"
                 float3 tMin = min(t0, t1);
                 float3 tMax = max(t0, t1);
 
-                tEnter = max(
-                    max(tMin.x, tMin.y),
-                    tMin.z
-                );
-
-                tExit = min(
-                    min(tMax.x, tMax.y),
-                    tMax.z
-                );
+                tEnter = max(max(tMin.x, tMin.y), tMin.z);
+                tExit = min(min(tMax.x, tMax.y), tMax.z);
 
                 return tExit >= max(tEnter, 0.0);
             }
 
             // Procedural grass evaluation:
-            //
-            // Grass roots are distributed on XZ.
-            // Blades grow along +Y.
-            // Each blade is a thin 2D plane in XY.
+            //      Grass roots are distributed on XZ.
+            //      Blades grow along +Y.
+            //      Each blade is a thin 2D plane in XY.
             bool EvaluateGrass(float3 p, out float bladeHeight, out float bladeT)
             {
                 bladeHeight = 0;
@@ -197,26 +172,15 @@ Shader "Custom/grass_pix_cube"
 
                 // Blade height variation.
                 float heightVariation = lerp(0.75, 1.0, Hash01(cell + int2(31, 57)));
-
                 bladeHeight = _BladeHeight * heightVariation;
-
                 float localY = p.y - groundY;
-
                 if (localY < 0 || localY > bladeHeight)
                     return false;
-
                 bladeT = localY / bladeHeight;
 
                 // Wind bends the blade.
-                float wind =
-                    sin(
-                        _Time.y * _WindSpeed
-                        + rootX * 8.0
-                        + rootZ * 5.0
-                    );
-
+                float wind = sin(_Time.y * _WindSpeed + rootX * 8.0 + rootZ * 5.0);
                 float bend = wind * _WindStrength * bladeT * bladeT;
-
                 float bladeCenterX = rootX + bend;
 
                 // Blade becomes narrower near its tip.
@@ -245,8 +209,7 @@ Shader "Custom/grass_pix_cube"
                 // Camera position in object-local coordinates.
                 float3 rayOrigin = TransformWorldToObject(_WorldSpaceCameraPos);
 
-                // The rasterized cube surface gives us a point
-                // along this camera ray.
+                // The rasterized cube surface gives us a point along this camera ray.
                 float3 rayDirection = normalize(input.positionOS - rayOrigin);
 
                 float tEnter;
@@ -266,7 +229,7 @@ Shader "Custom/grass_pix_cube"
 
                 // March through the volume.
                 [loop]
-                for (int i = 0; i < 512; i++)
+                for (int i = 0; i < 1024; i++)
                 {
                     if (t > tExit)
                         break;

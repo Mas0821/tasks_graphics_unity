@@ -19,10 +19,9 @@ Shader "Custom/sky"
             "Queue" = "Background"
         }
         
-        // 1. 只渲染内壁，剔除外部
-        Cull Front  // Off ?    // 关闭背面剔除，让摄像机在球体内部也能看到面
-        // 2. 开启深度写入，防止透明
-        ZWrite On 
+        Cull Front      // 只渲染内壁，剔除外部
+        // Cull Off     // 关闭背面剔除，让摄像机在球体内部也能看到面
+        ZWrite On       // 开启深度写入，防止透明
 
         Pass
         {
@@ -85,39 +84,34 @@ Shader "Custom/sky"
                 // 1. 获取视线方向（从摄像机指向球面上的点）
                 // 在天空球中，世界坐标位置减去摄像机位置，就是视线方向
                 float3 viewDir = normalize(input.positionWS - _WorldSpaceCameraPos);
-
                 // 2. 映射为球面 UV（经纬度映射）
-                // 保证无论相机怎么转，云的分布是世界固定的，不会闪烁
                 float u = atan2(viewDir.z, viewDir.x) / (2.0 * PI) + 0.5;
                 float v = asin(clamp(viewDir.y, -1.0, 1.0)) / PI + 0.5;
+                // 保证无论相机怎么转，云的分布是世界固定的，不会闪烁
 
-                // 3. 核心：像素化（量化球面 UV）
+                // 3. 像素化（量化球面 UV）
                 // 将连续的 UV 空间强行切分为 _PixelSize 大小的网格块
                 float2 pixelUV = floor(float2(u, v) * _PixelSize) / _PixelSize;
 
                 // 4. 添加时间流动（让云飘动）
-                // 注意：我们在像素化之后的坐标上加时间，云朵就会一格一格地平移
-                // 用 frac 让时间在 0~1 之间循环，防止坐标无限变大导致画面拉伸和精度崩溃
-                float timeOffset = frac(_Time.y * _CloudSpeed);
-                pixelUV.x += timeOffset;
+                float timeOffset = frac(_Time.y * _CloudSpeed); // 用 frac 让时间在 0~1 之间循环，防止坐标无限变大导致画面拉伸和精度崩溃
+                pixelUV.x += timeOffset;                        // 在像素化之后的坐标上加时间，云朵就会一格一格地平移
 
                 // 5. 生成云朵噪声（加入缩放控制云层密度）
-                // 在 Y 轴加一点偏移，防止极点处全都是云
-                float cloudNoise = noise((pixelUV + float2(0, 0.3)) * _CloudScale);
-                
-                // 叠加几层噪声，让云更厚实
-                cloudNoise += noise(pixelUV * _CloudScale * 2.0) * 0.5;
+                float cloudNoise = noise((pixelUV + float2(0, 0.3)) * _CloudScale); // 在 Y 轴加一点偏移(0.3)，防止极点处全都是云
+                cloudNoise += noise(pixelUV * _CloudScale * 2.0) * 0.5;             // 叠加几层噪声，让云更厚实
                 cloudNoise /= 1.5;
 
-                // 6. 阈值切割（硬边缘像素风）
-                // 如果噪声大于阈值，就是云，否则就是天空
+                // 6. 阈值切割（硬边缘像素风)
+                // 二值: 如果噪声大于阈值，就是云，否则就是天空
                 float cloudMask = step(_CloudThreshold, cloudNoise);
 
-                // 7. 混合颜色
+                // 7. get final Color
                 half3 finalColor = lerp(_SkyColor.rgb, _CloudColor.rgb, cloudMask);
 
-                // 极点拉伸补偿（在头顶和脚底，由于球面映射，像素会挤在一起）
-                // 这属于进阶处理，这里简单用 v 值做个渐变变暗，增加立体感
+                // TODO: 极点拉伸补偿（在球面两极，由于球面映射，像素会挤在一起）
+
+                // 一般天空顶部颜色更深: 根据v值渐变变暗
                 finalColor *= lerp(0.8, 1.0, v);
 
                 return half4(finalColor, 1.0);

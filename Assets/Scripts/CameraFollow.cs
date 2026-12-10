@@ -1,6 +1,6 @@
 using UnityEngine;
 
-// no use, and didn't finish & test yet
+// Attention: this is no used, and didn't finished & tested
 public class CameraFollow : MonoBehaviour
 {
     [Header("Target")]

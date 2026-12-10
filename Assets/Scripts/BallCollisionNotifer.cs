@@ -7,7 +7,8 @@ public class BallCollisionNotifer : MonoBehaviour
     {
         if (collision.gameObject.name.Contains("TargetBlock"))
         {
-            cameraDirector.StartFollowingBlocks();
+            // cameraDirector.StartFollowingBlocks();
+            cameraDirector.SwitchCamMode(CameraDirector.CameraDirState.FOLLOW_BLOCKS);
         }
     }
 }

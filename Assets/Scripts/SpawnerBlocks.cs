@@ -3,20 +3,20 @@ using UnityEngine;
 public class SpawnerBlocks : MonoBehaviour
 {
     [Header("Setting for auto create blocks")]
-    public float spacing = 20f;      // space between blocks
+    public float spacing;      // space between blocks
     public Vector3 position_start;
-    public int r = 250;
+    public int r;
     // 1. go -z for r
     // 2. go circle of r
     public Vector3 direction = Vector3.forward;
-    public Vector3 scale;           // = new Vector3{10, 30, 5};
-    public float mass;              //= 5f;
-    public float angular_damping;   //= 1f;
-    public Vector3 center_mass;     //= new Vector3(0, -5f, 0);
+    public Vector3 scale;
+    public float mass;
+    public float angular_damping;
+    public Vector3 center_mass;
     public Material block_mat; 
 
     // switch on board Inspector ...
-    [ContextMenu("Auto Create Blocks")]     // should next to its func
+    [ContextMenu("Auto Create Blocks")]     // [...] should next to it's func
     public void GenerateBlocks()
     {
         // clean previous
@@ -25,14 +25,14 @@ public class SpawnerBlocks : MonoBehaviour
             DestroyImmediate(transform.GetChild(i).gameObject);
         }
 
-        int count_r = (int)(r / spacing);
-        int count_c = (int)(2 * 3.14 * r / spacing);
+        int count_r = (int)(r / spacing);               // 1. put blocks follow -z in line for r
+        int count_c = (int)(2 * 3.14 * r / spacing);    // 2. place blocks in a whole circle with r
         Debug.Log($"todo: create {count_r} and {count_c} blocks in r = {r} circle");
 
         // 1
         for (int i = 0; i < count_r; i++)
         {
-            // 1. 计算位置：起点 + 方向 * 间距 * 索引
+            // Calculate position
             Vector3 pos = position_start + direction.normalized * i * spacing;
             pos.y = scale.y / 2; 
 

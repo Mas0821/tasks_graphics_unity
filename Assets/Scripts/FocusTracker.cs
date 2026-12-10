@@ -10,7 +10,7 @@ public class FocusTracker : MonoBehaviour
     public int max_tracked = 10;
     public float move_threshold = 0.5f;
 
-    // 核心输出：外部相机直接读取这个值
+    // for output
     public Vector3 CurrentFocus { get; private set; } 
     
     private List<Rigidbody> all_blocks = new List<Rigidbody>();
@@ -21,25 +21,28 @@ public class FocusTracker : MonoBehaviour
         CollectBlocks();
         if (all_blocks.Count > 0)
         {
-            CurrentFocus = all_blocks[0].position; // 初始焦点设为第一个方块
+            CurrentFocus = all_blocks[0].position; // init at the first block
         }
     }
 
     void Update()
     {
-        // 因为只是更新数据，放在 Update 里即可，相机会在 LateUpdate 读取
         UpdateFocusData();
+        // Cam will get data in LateUpdate()
     }
 
     private void CollectBlocks()
     {
+        int count = 0;
         if (blocks_parent == null) return;
         all_blocks.Clear();
         for (int i = 0; i < blocks_parent.childCount; i++)
         {
             Rigidbody rb = blocks_parent.GetChild(i).GetComponent<Rigidbody>();
             if (rb != null) all_blocks.Add(rb);
+            count ++;
         }
+        Debug.Log($"blocksParent has {count} blocks in blockList");
     }
 
     private void UpdateFocusData()
@@ -50,7 +53,7 @@ public class FocusTracker : MonoBehaviour
             if (all_blocks.Count == 0) return;
         }
 
-        // 1. 扫描活跃方块
+        // detect the most active
         foreach (var rb in all_blocks)
         {
             if (rb.position.x >= 0) continue;
@@ -65,10 +68,9 @@ public class FocusTracker : MonoBehaviour
             }
         }
 
-        // 2. 如果队列为空，保持上一次的焦点位置，不要动（防止镜头突然跳回原点）
         if (active_blocks.Count == 0) return;
 
-        // 3. 计算重心
+        // Calculate new focus
         Vector3 focus = Vector3.zero;
         foreach (var rb in active_blocks)
         {
