@@ -4,7 +4,6 @@ using UnityEngine.InputSystem;
 
 public class CameraDirector : MonoBehaviour
 {
-    // 定义相机状态
     private enum CameraState
     {
         FOLLOW_BALL,
@@ -13,35 +12,38 @@ public class CameraDirector : MonoBehaviour
 
     [Header("Target")]
     public Transform ball;
-    public Transform blocksParent;     // Spawner
+    public Transform blocks_parent;     // Spawner
 
     [Header("cam stage I: follow ball")]
-    public Vector3 look_offset_ball = new Vector3(0, 5, -10);   // Camera locates at back-above the ball
-    public float ballSmoothTime = 0.3f;
+    public Vector3 look_offset_ball = new Vector3(0, 1, -2);   // Camera locates at back-above the ball
+    public float smooth_time_ball = 0.3f;
 
     [Header("cam stage II: follow blocks")]
-    public Vector3 look_offset_blocks = new Vector3(0, 2f, 0); 
-    public float blockMoveSpeed = 5f;                           // move speed of camera
-    public float blockSmoothTime = 0.5f;
-    public float blockHeight = 8f;                              // hight of camera (while following blocks)
+    public float smooth_time_block = 0.5f;
+    public float height_block = 1f;                              // hight of camera (while following blocks)
+    // public Vector3 look_offset_block = new Vector3(0, 5, -10);
 
-    private CameraState currentState = CameraState.FOLLOW_BALL;
+    public int max_tracked = 10;
+    public float move_threshold = 0.5f; // m/s
+
+    private CameraState current_state = CameraState.FOLLOW_BALL;
     private Vector3 velocity = Vector3.zero;                    // for SmoothDamp
-    private List<Transform> blockList = new List<Transform>();  // can be removed
-    private List<Rigidbody> blockRbs = new List<Rigidbody>();
-    private int currentBlockIndex = 0;
+
+    private List<Rigidbody> all_blocks = new List<Rigidbody>();
+    private Queue<Rigidbody> active_blocks = new Queue<Rigidbody>();
+    // private int currentBlockIndex = 0;
 
     void Start()
     {
         int count = 0;
 
-        if (blocksParent != null)
+        if (blocks_parent != null)
         {
-            for (int i = 0; i < blocksParent.childCount; i++)
+            for (int i = 0; i < blocks_parent.childCount; i++)
             {
-                blockList.Add(blocksParent.GetChild(i));
-                Rigidbody rb = blocksParent.GetChild(i).GetComponent<Rigidbody>();
-                if (rb != null) blockRbs.Add(rb);
+                Rigidbody rb = blocks_parent.GetChild(i).GetComponent<Rigidbody>();
+                if (rb != null) all_blocks.Add(rb);
+                else Debug.Log("rb == null");
                 count ++;
             }
         }
@@ -65,104 +67,108 @@ public class CameraDirector : MonoBehaviour
             SwitchCamMode();
         }
 
-        switch (currentState)
+        switch (current_state)
         {
             case CameraState.FOLLOW_BALL:
                 UpdateFollowBall();
-                Debug.Log($"switch to FollowBall");
+                // Debug.Log($"switch to FollowBall");
                 break;
 
             case CameraState.FOLLOW_BLOCKS:
-                // UpdateFollowBlocks();
-                UpdateFollowBlocksDynamically();
-                Debug.Log($"switch to FollowBlocks");
+                UpdateFollowBlocksWithQueue();
+                // Debug.Log($"switch to FollowBlocks");
                 break;
         }
+    }
+
+    private void CollectBlocks()
+    {
+        if (blocks_parent == null) return;
+        
+        all_blocks.Clear();
+        for (int i = 0; i < blocks_parent.childCount; i++)
+        {
+            Rigidbody rb = blocks_parent.GetChild(i).GetComponent<Rigidbody>();
+            if (rb != null) all_blocks.Add(rb);
+        }
+        Debug.Log($"Dynamic collected {all_blocks.Count} blocks from parent.");
     }
 
     private void UpdateFollowBall()
     {
         Vector3 desiredPosition = ball.position + look_offset_ball;
-        transform.position = Vector3.SmoothDamp(transform.position, desiredPosition, ref velocity, ballSmoothTime);
+        transform.position = Vector3.SmoothDamp(transform.position, desiredPosition, ref velocity, smooth_time_ball);
         Quaternion targetRotation = Quaternion.LookRotation(ball.position - transform.position);
         transform.rotation = Quaternion.Slerp(transform.rotation, targetRotation, Time.deltaTime * 5f);
     }
 
-    // This function has been deprecated, bad performance, might remove later
-    private void UpdateFollowBlocks()
+    private void UpdateFollowBlocksWithQueue()
     {
-        if (blockList.Count == 0) return;
-        // 获取当前目标方块的位置
-        Transform targetBlock = blockList[currentBlockIndex];
-        Debug.Log($"FollowBlocks: currentBlockIndex = {currentBlockIndex}");
-        // 相机保持在目标方块的正上方偏后一点
-        Vector3 desiredPosition = targetBlock.position + new Vector3(0, blockHeight, -10);
-        // 平滑移动
-        transform.position = Vector3.SmoothDamp(transform.position, desiredPosition, ref velocity, blockSmoothTime);
-        // 相机看向前方的方块（避免只看脚底）
-        Vector3 lookTarget = targetBlock.position;
-        Quaternion targetRotation = Quaternion.LookRotation(lookTarget - transform.position);
-        transform.rotation = Quaternion.Slerp(transform.rotation, targetRotation, Time.deltaTime * 5f);
-        // 判断是否移动到了当前目标方块附近，如果是，则切换到下一个方块
-        if (Vector3.Distance(transform.position, desiredPosition) < 2f)
+        if (all_blocks.Count == 0)
         {
-            if (currentBlockIndex < blockList.Count - 1)
+            CollectBlocks();
+            if (all_blocks.Count == 0)
             {
-                currentBlockIndex++;
+                Debug.Log("all_blocks.Count == 0");
+                return;
             }
-        }
-    }
+        } 
 
-    private void UpdateFollowBlocksDynamically()
-    {
-        if (blockRbs.Count == 0) return;
-
-        Vector3 focusPoint = Vector3.zero;
-        int activeBlockCount = 0;
-
-        // find blocks which moving heavily
-        foreach (var rb in blockRbs)
+        // 1. 扫描所有方块，把新发生运动的方块加入队列
+        foreach (var rb in all_blocks)
         {
             if(rb.position.x < 0)   // only follow one side of circle
-                if (rb.linearVelocity.sqrMagnitude > 0.1f || rb.angularVelocity.sqrMagnitude > 0.1f)
+                // 如果速度大于阈值，并且队列里还没有它
+                if (rb.linearVelocity.sqrMagnitude > move_threshold * move_threshold && !active_blocks.Contains(rb))
                 {
-                    focusPoint += rb.position;
-                    activeBlockCount++;
+                    active_blocks.Enqueue(rb);
+                    // Debug.Log($"queue add {rb.position}");
+                    if (active_blocks.Count > max_tracked)
+                    {
+                        active_blocks.Dequeue();
+                        // Debug.Log("queue dequeue");
+                    }
                 }
         }
 
-        if (activeBlockCount == 0)
+        // 2. 如果队列为空，说明还没开始倒，或者全倒完了
+        if (active_blocks.Count == 0)
         {
-            // camera keep staying in the final position
+            Debug.Log("active_blocks.Count == 0");
             return;
+        } 
+
+        // 3. 计算当前队列中这 N 个方块的“局部重心”
+        Vector3 focus = Vector3.zero;
+        foreach (var rb in active_blocks)
+        {
+            focus += rb.position;
         }
+        focus /= active_blocks.Count;
 
-        focusPoint /= activeBlockCount;
-        
-        // todo:
-        // think focusPoint is better calculated by the last n active blocks
-        // manage using queues
+        // 4. 相机移动逻辑（计算位置和朝向）
+        Vector3 desired = focus + new Vector3(0, height_block, -5);
+        transform.position = Vector3.SmoothDamp(transform.position, desired, ref velocity, smooth_time_block);
 
-        Vector3 desiredPosition = focusPoint + new Vector3(0, blockHeight, -10);
-        transform.position = Vector3.SmoothDamp(transform.position, desiredPosition, ref velocity, blockSmoothTime);
-
-        Quaternion targetRotation = Quaternion.LookRotation(focusPoint + look_offset_blocks - transform.position);
-        transform.rotation = Quaternion.Slerp(transform.rotation, targetRotation, Time.deltaTime * 5f);
+        // 让相机看向这个局部重心
+        Quaternion target_rotation = Quaternion.LookRotation(focus - transform.position);
+        transform.rotation = Quaternion.Slerp(transform.rotation, target_rotation, Time.deltaTime * 5f);
     }
 
     public void SwitchCamMode()
     {
-        if (currentState == CameraState.FOLLOW_BALL)
+        if (current_state == CameraState.FOLLOW_BALL)
         {
-            currentState = CameraState.FOLLOW_BLOCKS;
+            current_state = CameraState.FOLLOW_BLOCKS;
             // currentBlockIndex = 0; // 从头开始走
             // velocity = Vector3.zero;
-            UpdateFollowBlocksDynamically();
+            // UpdateFollowBlocksDynamically();
+            UpdateFollowBlocksWithQueue();
             Debug.Log("cam switch to FOLLOW_BLOCKS");
         }
         else
         {
-            currentState = CameraState.FOLLOW_BALL;
+            current_state = CameraState.FOLLOW_BALL;
             UpdateFollowBall();
             Debug.Log("cam switch to FOLLOW_BALL");
         }
@@ -170,10 +176,11 @@ public class CameraDirector : MonoBehaviour
 
     public void StartFollowingBlocks()
     {
-        if (currentState == CameraState.FOLLOW_BALL)
+        if (current_state == CameraState.FOLLOW_BALL)
         {
-            currentState = CameraState.FOLLOW_BLOCKS;
+            current_state = CameraState.FOLLOW_BLOCKS;
             velocity = Vector3.zero;    // reset, prevent inertia causing
+            active_blocks.Clear();   // 切换时清空队列
             Debug.Log("do StartFollowingBlocks()");
         }
     }
